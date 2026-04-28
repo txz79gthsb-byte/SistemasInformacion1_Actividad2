@@ -123,21 +123,49 @@ def crear_producto():
     if not data or 'nombre' not in data or 'precio' not in data:
         return jsonify({"error": "Faltan datos requeridos (nombre, precio)"}), 400
     
-    nuevo_producto = Producto(
-        nombre=data['nombre'],
-        stock=data.get('stock', 0),
-        precio=float(data['precio']),
-        descripcion=data.get('descripcion', '')
-    )
+    nombre_producto = data['nombre'].strip()
+    stock_nuevo = int(data.get('stock', 0))
+    precio_nuevo = float(data['precio'])
     
-    db.session.add(nuevo_producto)
-    db.session.commit()
+    # Buscar si el producto ya existe (por nombre, ignorando mayúsculas/minúsculas)
+    producto_existente = Producto.query.filter(
+        Producto.nombre.ilike(nombre_producto)  # Búsqueda case-insensitive
+    ).first()
     
-    return jsonify({
-        "ok": True, 
-        "mensaje": "Producto creado exitosamente",
-        "id": nuevo_producto.id
-    }), 201
+    if producto_existente:
+        # Si existe, SUMAR el stock al existente
+        producto_existente.stock += stock_nuevo
+        
+        # Opcional: Actualizar el precio si es diferente (puedes comentar esta línea si no quieres)
+        if producto_existente.precio != precio_nuevo:
+            producto_existente.precio = precio_nuevo
+        
+        db.session.commit()
+        
+        return jsonify({
+            "ok": True, 
+            "mensaje": f"Producto actualizado. Se sumaron {stock_nuevo} unidades. Stock total: {producto_existente.stock}",
+            "id": producto_existente.id,
+            "actualizado": True
+        }), 200
+    else:
+        # Si no existe, crear nuevo producto
+        nuevo_producto = Producto(
+            nombre=nombre_producto,
+            stock=stock_nuevo,
+            precio=precio_nuevo,
+            descripcion=data.get('descripcion', '')
+        )
+        
+        db.session.add(nuevo_producto)
+        db.session.commit()
+        
+        return jsonify({
+            "ok": True, 
+            "mensaje": "Producto creado exitosamente",
+            "id": nuevo_producto.id,
+            "actualizado": False
+        }), 201
 
 # Obtener un producto específico
 @app.route('/api/productos/<int:id>', methods=['GET'])
